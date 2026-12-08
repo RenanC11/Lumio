@@ -46,6 +46,7 @@ fun HomeScreen(vm: MainViewModel) {
         HomeLayout.ROWS -> RowsHome(vm)
         HomeLayout.SIDEBAR -> SidebarHome(vm)
         HomeLayout.DOCK -> DockHome(vm)
+        HomeLayout.CINEMA -> CinemaHome(vm)
     }
 }
 

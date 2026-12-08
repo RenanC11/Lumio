@@ -126,7 +126,7 @@ fun WhereToWatchDialog(vm: MainViewModel, state: WhereToWatch) {
 }
 
 @Composable
-private fun ProviderRow(option: WatchOption, preferred: Boolean, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ProviderRow(option: WatchOption, preferred: Boolean, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
     FocusCard(onClick = onClick, onFocused = onFocused, modifier = modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(14.dp), color = Color(0xFF1F2630), focusedScale = 1.02f) {
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AsyncImage(model = option.logoUrl, contentDescription = null, modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
@@ -148,7 +148,7 @@ private fun ProviderRow(option: WatchOption, preferred: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun SmallAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun SmallAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusCard(onClick = onClick, modifier = modifier.height(44.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFF1F2630), focusedScale = 1.04f) {
         Text(text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp))
     }

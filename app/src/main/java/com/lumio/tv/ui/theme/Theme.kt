@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -85,8 +87,13 @@ fun LumioTheme(content: @Composable () -> Unit) {
             onSurface = Palette.Text,
             onBackground = Palette.Text,
         ),
-        content = content,
-    )
+    ) {
+        // Texto claro por padrão em todo o app. Sem isso, a biblioteca de TV deixa preto
+        // todo texto que não está dentro de um cartão, e ele some no fundo escuro.
+        CompositionLocalProvider(LocalContentColor provides Palette.Text) {
+            content()
+        }
+    }
 }
 
 /** Cartão que reage ao foco do controle remoto: cresce, clareia e ganha borda azul. */

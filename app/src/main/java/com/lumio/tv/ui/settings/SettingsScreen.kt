@@ -69,6 +69,7 @@ import com.lumio.tv.ui.theme.Palette
 import com.lumio.tv.ui.theme.PrimaryButton
 import com.lumio.tv.ui.theme.SectionTitle
 import com.lumio.tv.ui.theme.ToggleRow
+import com.lumio.tv.ui.theme.TvSearchField
 
 private val SECTIONS = listOf("Tela inicial", "Apps na tela principal", "Filmes e séries", "Jogos", "Atualizações", "Sistema")
 
@@ -86,8 +87,10 @@ fun SettingsScreen(vm: MainViewModel, initialSection: Int) {
             Text("Configurações", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
             SECTIONS.forEachIndexed { i, name ->
                 FocusCard(
+                    // Troca de seção só ao apertar OK. Antes trocava ao receber o foco: quando a caixa de
+                    // busca abria o teclado, o foco passava rapidamente pelo menu e a tela pulava para
+                    // "Tela inicial".
                     onClick = { section = i },
-                    onFocused = { section = i },
                     modifier = Modifier.fillMaxWidth().height(48.dp).let { if (i == section) it.focusRequester(first) else it },
                     shape = RoundedCornerShape(12.dp),
                     color = if (i == section) Palette.CardFocused else Color.Transparent,
@@ -260,7 +263,7 @@ private fun LazyListScope.gamesSection(vm: MainViewModel) {
     }
     item {
         val query by vm.teamQuery.collectAsStateWithLifecycle()
-        SearchField(query, onChange = { vm.teamQuery.value = it }, placeholder = "Pesquisar time ou seleção")
+        TvSearchField(query, onChange = { vm.teamQuery.value = it }, placeholder = "Pesquisar time ou seleção")
     }
     item {
         val s by vm.settings.collectAsStateWithLifecycle()
@@ -313,7 +316,7 @@ private fun LazyListScope.updatesSection(vm: MainViewModel) {
         val s by vm.settings.collectAsStateWithLifecycle()
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Muted("Repositório (dono/repositório)")
-            SearchField(
+            TvSearchField(
                 s.githubRepo.ifBlank { com.lumio.tv.BuildConfig.GITHUB_REPO },
                 onChange = { v -> vm.updateSettings { it.copy(githubRepo = v.trim()) } },
                 placeholder = "ex.: seu-usuario/lumio",
@@ -408,80 +411,6 @@ private fun LazyListScope.systemSection(vm: MainViewModel) {
 private fun SmallButton(text: String, onClick: () -> Unit) {
     FocusCard(onClick = onClick, modifier = Modifier.height(44.dp), shape = RoundedCornerShape(12.dp), focusedScale = 1.05f) {
         Text(text, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(horizontal = 14.dp))
-    }
-}
-
-/**
- * Caixa de texto que NÃO abre o teclado só de passar o foco por ela.
- * Mostra um botão; o teclado só abre quando você aperta OK nele.
- */
-@Composable
-private fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) {
-    var editing by remember { mutableStateOf(false) }
-    var focusedOnce by remember { mutableStateOf(false) }
-    var returnFocus by remember { mutableStateOf(false) }
-    val fieldFocus = remember { FocusRequester() }
-    val buttonFocus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    fun finish() {
-        keyboard?.hide()
-        editing = false
-        focusedOnce = false
-        returnFocus = true
-    }
-
-    if (!editing) {
-        LaunchedEffect(returnFocus) {
-            if (returnFocus) { runCatching { buttonFocus.requestFocus() }; returnFocus = false }
-        }
-        FocusCard(
-            onClick = { editing = true },
-            modifier = Modifier.fillMaxWidth().height(54.dp).focusRequester(buttonFocus),
-            shape = RoundedCornerShape(14.dp),
-            focusedScale = 1.02f,
-        ) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    value.ifEmpty { placeholder },
-                    fontSize = 17.sp,
-                    color = if (value.isEmpty()) Palette.Muted else Palette.Text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("OK para digitar", fontSize = 13.sp, color = Palette.Muted)
-            }
-        }
-    } else {
-        LaunchedEffect(Unit) {
-            runCatching { fieldFocus.requestFocus() }
-            keyboard?.show()
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = TextStyle(color = Palette.Text, fontSize = 18.sp),
-            cursorBrush = SolidColor(Palette.Accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { finish() }, onDone = { finish() }),
-            modifier = Modifier.fillMaxWidth().height(54.dp)
-                .focusRequester(fieldFocus)
-                .onFocusChanged { state ->
-                    if (state.isFocused) focusedOnce = true
-                    else if (focusedOnce) { editing = false; focusedOnce = false; keyboard?.hide() }
-                }
-                .clip(RoundedCornerShape(14.dp))
-                .background(Palette.Card)
-                .border(BorderStroke(2.dp, Palette.Accent), RoundedCornerShape(14.dp)),
-            decorationBox = { inner ->
-                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = Palette.Muted)
-                    inner()
-                }
-            },
-        )
     }
 }
 

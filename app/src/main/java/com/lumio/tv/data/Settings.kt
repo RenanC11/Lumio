@@ -14,6 +14,7 @@ enum class HomeLayout(val label: String) {
     ROWS("Linhas estilo streaming"),
     SIDEBAR("Barra lateral + prévia"),
     DOCK("Ambiente + dock"),
+    CINEMA("Cinema (pôsteres)"),
 }
 
 enum class HighlightMode(val label: String) { TOP("Mais assistidos"), NEW("Mais recentes") }

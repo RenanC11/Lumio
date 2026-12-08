@@ -64,8 +64,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val screen = MutableStateFlow<Screen>(Screen.Home)
 
+    /** Aba escolhida no layout Cinema (0 Início, 1 Filmes, 2 Séries); fica guardada ao abrir e fechar um título. */
+    val cinemaTab = MutableStateFlow(0)
+
     private val _highlights = MutableStateFlow<Load<List<Title>>>(Load.Loading)
     val highlights: StateFlow<Load<List<Title>>> = _highlights
+
+    private val _movies = MutableStateFlow<Load<List<Title>>>(Load.Loading)
+    val movies: StateFlow<Load<List<Title>>> = _movies
+    private val _shows = MutableStateFlow<Load<List<Title>>>(Load.Loading)
+    val shows: StateFlow<Load<List<Title>>> = _shows
+
+    /** Busca de filmes e séries (layout Cinema). */
+    val titleQuery = MutableStateFlow("")
+    private val _titleResults = MutableStateFlow<Load<List<Title>>?>(null)
+    val titleResults: StateFlow<Load<List<Title>>?> = _titleResults
 
     private val _appTitles = MutableStateFlow<Load<List<Title>>?>(null)
     /** Títulos do serviço do app focado (barra lateral). null = app sem catálogo conhecido. */
@@ -96,6 +109,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Recarrega destaques quando muda "mais assistidos/recentes" ou a região
         viewModelScope.launch {
             settings.map { it.highlight to it.region }.distinctUntilChanged().collect { loadHighlights() }
+        }
+        // Busca de filmes e séries
+        viewModelScope.launch {
+            titleQuery.debounce(500).distinctUntilChanged().collect { q -> searchTitles(q) }
         }
         // Busca de times com espera de 400 ms entre as teclas
         viewModelScope.launch {
@@ -179,11 +196,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Filmes e séries (TMDB) ----------
 
     fun loadHighlights() = viewModelScope.launch {
-        if (!hasTmdbKey) { _highlights.value = Load.Error("Falta a chave do TMDB (TMDB_API_KEY)."); return@launch }
+        if (!hasTmdbKey) {
+            val e = Load.Error("Falta a chave do TMDB (TMDB_API_KEY).")
+            _highlights.value = e; _movies.value = e; _shows.value = e
+            return@launch
+        }
         _highlights.value = Load.Loading
         val s = settings.value
         _highlights.value = runCatching { c.tmdb.highlights(s.highlight, s.region) }
             .fold({ Load.Ok(it) }, { Load.Error("Não foi possível carregar filmes e séries.") })
+        _movies.value = runCatching { c.tmdb.byType(com.lumio.tv.data.MediaType.MOVIE, s.highlight, s.region) }
+            .fold({ Load.Ok(it) }, { Load.Error("Não foi possível carregar os filmes.") })
+        _shows.value = runCatching { c.tmdb.byType(com.lumio.tv.data.MediaType.TV, s.highlight, s.region) }
+            .fold({ Load.Ok(it) }, { Load.Error("Não foi possível carregar as séries.") })
+    }
+
+    private suspend fun searchTitles(q: String) {
+        if (q.trim().length < 2 || !hasTmdbKey) { _titleResults.value = null; return }
+        _titleResults.value = Load.Loading
+        _titleResults.value = runCatching { c.tmdb.search(q.trim()) }
+            .fold({ Load.Ok(it) }, { Load.Error("Erro na busca.") })
     }
 
     fun focusApp(app: TvApp?) {

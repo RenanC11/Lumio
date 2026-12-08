@@ -13,6 +13,14 @@ interface TmdbApi {
     @GET("trending/all/week")
     suspend fun trending(@Query("language") language: String = "pt-BR"): TmdbPage
 
+    /** Em alta da semana só de filmes ("movie") ou só de séries ("tv"). */
+    @GET("trending/{type}/week")
+    suspend fun trendingByType(@Path("type") type: String, @Query("language") language: String = "pt-BR"): TmdbPage
+
+    /** Busca de filmes e séries pelo nome. */
+    @GET("search/multi")
+    suspend fun search(@Query("query") query: String, @Query("language") language: String = "pt-BR"): TmdbPage
+
     @GET("movie/now_playing")
     suspend fun nowPlaying(@Query("region") region: String, @Query("language") language: String = "pt-BR"): TmdbPage
 
@@ -156,6 +164,18 @@ class TmdbRepository(private val api: TmdbApi, private val apps: InstalledAppsRe
             (movies + shows).sortedByDescending { it.date.orEmpty() }
         }
     }
+
+    /** Só filmes ou só séries: em alta da semana, ou lançamentos. */
+    suspend fun byType(type: MediaType, mode: HighlightMode, region: String): List<Title> = when (mode) {
+        HighlightMode.TOP -> api.trendingByType(type.api).results.mapNotNull { it.toTitle(type) }
+        HighlightMode.NEW -> when (type) {
+            MediaType.MOVIE -> api.nowPlaying(region).results.mapNotNull { it.toTitle(MediaType.MOVIE) }
+            MediaType.TV -> api.onTheAir().results.mapNotNull { it.toTitle(MediaType.TV) }
+        }.sortedByDescending { it.date.orEmpty() }
+    }
+
+    suspend fun search(query: String): List<Title> =
+        api.search(query).results.mapNotNull { it.toTitle() }.filter { it.posterUrl != null || it.backdropUrl != null }
 
     /** Títulos do serviço ligado a um app (Netflix, Globoplay...), ou null se o app não é de streaming conhecido. */
     suspend fun forApp(pkg: String, mode: HighlightMode, region: String): List<Title>? {
