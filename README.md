@@ -16,7 +16,7 @@ Copie `secrets.properties.example` para `secrets.properties` e preencha:
 | Chave | Onde conseguir | Para quê |
 |---|---|---|
 | `TMDB_API_KEY` | themoviedb.org › Configurações › API (chave v3) | Filmes, séries, onde assistir, trailers |
-| `GITHUB_REPO` | o seu repositório, no formato `dono/repositorio` | Verificação de atualizações |
+| `GITHUB_REPO` | já configurado: `RenanC11/Lumio` | Verificação de atualizações |
 
 O repositório também pode ser preenchido depois, dentro do app.
 
@@ -40,30 +40,17 @@ Os jogos vêm dos endpoints públicos da ESPN e **não precisam de chave**. Esse
   `adb shell appops set com.lumio.tv SYSTEM_ALERT_WINDOW allow`
 - O botão **Home** do controle continua levando para a tela da Amazon. O Lumio volta a aparecer na próxima vez que a TV for ligada.
 
-## 3. Publicar atualizações (GitHub)
+## 3. Atualizar o app (uso pessoal)
 
-O workflow `.github/workflows/release.yml` gera o APK e cria a Release sempre que você envia uma tag:
+**Pelo Android Studio (mais simples):** com o Fire Stick conectado pelo adb, clique em **Run**. A versão nova é instalada por cima e as configurações continuam.
 
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
+**Pela opção dentro do app (Configurações › Atualizações):**
+1. Em `app/build.gradle.kts`, aumente `versionCode` (ex.: 2) e `versionName` (ex.: "0.2.0").
+2. No Android Studio, clique em **Build › Build App Bundle(s) / APK(s) › Build APK(s)**. O arquivo sai em `app/build/outputs/apk/debug/app-debug.apk`.
+3. No GitHub, vá em **Releases › Draft a new release**, crie a tag `v0.2.0`, anexe o APK e publique.
+4. Na TV, abra Configurações › Atualizações › Verificar atualizações.
 
-Antes da primeira vez, cadastre estes **Secrets** no repositório (Settings › Secrets and variables › Actions):
-
-- `TMDB_API_KEY`
-- `KEYSTORE_BASE64`: a chave de assinatura em base64 (`base64 -w0 release.jks`)
-- `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
-
-Para criar a chave **uma única vez** e guardar bem:
-
-```bash
-keytool -genkeypair -v -keystore release.jks -alias lumio -keyalg RSA -keysize 2048 -validity 10000
-```
-
-**Importante:** o Android só instala uma atualização se o APK for assinado com a **mesma chave** do que já está na TV. Por isso, instale na TV um APK gerado pelo GitHub (ou assinado com essa mesma chave) e não o de depuração do Android Studio.
-
-Na primeira atualização, o Android vai pedir permissão para o Lumio "instalar apps desconhecidos". O app abre essa tela sozinho.
+O APK é assinado com a chave de depuração do seu computador. Gere as versões sempre **no mesmo computador**. Se gerar em outro, a TV recusa a atualização, e aí é preciso desinstalar e instalar de novo.
 
 ## 4. Onde ajustar
 

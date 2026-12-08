@@ -7,13 +7,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-// Chaves: primeiro variáveis de ambiente (GitHub Actions), depois secrets.properties (local)
+// Chaves lidas do arquivo secrets.properties (fica só no seu computador)
 val secrets = Properties().apply {
     val f = rootProject.file("secrets.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 fun secret(name: String): String = System.getenv(name)?.takeIf { it.isNotBlank() } ?: secrets.getProperty(name, "")
-val hasReleaseKey = secret("KEYSTORE_FILE").isNotBlank()
 
 android {
     namespace = "com.lumio.tv"
@@ -23,29 +22,19 @@ android {
         applicationId = "com.lumio.tv"
         minSdk = 26
         targetSdk = 34
-        // No GitHub Actions a versão vem da tag (v1.2.3) e do número da execução
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
+        // A cada versão nova: aumente os DOIS números (ex.: 2 e "0.2.0")
+        versionCode = 1
+        versionName = "0.1.0"
 
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
         buildConfigField("String", "GITHUB_REPO", "\"${secret("GITHUB_REPO").ifBlank { "RenanC11/Lumio" }}\"")
     }
 
-    signingConfigs {
-        create("release") {
-            if (hasReleaseKey) {
-                storeFile = rootProject.file(secret("KEYSTORE_FILE"))
-                storePassword = secret("KEYSTORE_PASSWORD")
-                keyAlias = secret("KEY_ALIAS")
-                keyPassword = secret("KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // Uso pessoal: assina com a chave de depuração deste computador
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
