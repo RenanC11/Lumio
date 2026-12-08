@@ -121,7 +121,7 @@ class FootballRepository(private val client: OkHttpClient, private val json: Jso
                 val root = getJson("$ESPN/$league/teams") ?: return@async emptyList()
                 val teams = root.obj("sports")?.arr()?.firstOrNull()?.obj("leagues")?.arr()?.firstOrNull()?.obj("teams")?.arr().orEmpty()
                 teams.mapNotNull { entry ->
-                    val t = entry.obj("team") ?: return@mapNotNull null
+                    val t = entry.obj("team") as? JsonObject ?: return@mapNotNull null
                     val id = t.str("id") ?: return@mapNotNull null
                     val name = t.str("displayName") ?: return@mapNotNull null
                     Team(id = id, name = name, logo = t.logo(), league = league)
