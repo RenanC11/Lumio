@@ -8,7 +8,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lumio.tv.ui.MainViewModel
@@ -17,7 +23,9 @@ import com.lumio.tv.ui.detail.WhereToWatchDialog
 import com.lumio.tv.ui.games.GamesScreen
 import com.lumio.tv.ui.home.HomeScreen
 import com.lumio.tv.ui.settings.SettingsScreen
+import com.lumio.tv.ui.splash.LumioSplash
 import com.lumio.tv.ui.theme.LumioTheme
+import com.lumio.tv.ui.theme.Palette
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -39,7 +47,11 @@ private fun App(vm: MainViewModel) {
     val screen by vm.screen.collectAsStateWithLifecycle()
     val detail by vm.detail.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // Cores escolhidas em Configurações
+    LaunchedEffect(settings.theme, settings.accent) { Palette.apply(settings.theme, settings.accent) }
 
     // Como tela inicial, "Voltar" na Home não sai do app
     BackHandler { vm.back() }
@@ -51,11 +63,20 @@ private fun App(vm: MainViewModel) {
         }
     }
 
-    when (val s = screen) {
-        Screen.Home -> HomeScreen(vm)
-        Screen.Games -> GamesScreen(vm)
-        is Screen.SettingsScreen -> SettingsScreen(vm, s.section)
-    }
+    // A animação do logo roda uma vez quando o app é aberto (não a cada volta para a tela)
+    var splashDone by rememberSaveable { mutableStateOf(false) }
 
-    detail?.let { WhereToWatchDialog(vm, it) }
+    Box(Modifier.fillMaxSize()) {
+        when (val s = screen) {
+            Screen.Home -> HomeScreen(vm)
+            Screen.Games -> GamesScreen(vm)
+            is Screen.SettingsScreen -> SettingsScreen(vm, s.section)
+        }
+
+        detail?.let { WhereToWatchDialog(vm, it) }
+
+        if (!splashDone && settings.showSplash) {
+            LumioSplash(onFinished = { splashDone = true })
+        }
+    }
 }

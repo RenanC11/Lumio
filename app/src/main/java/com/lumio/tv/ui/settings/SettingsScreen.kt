@@ -25,7 +25,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.lumio.tv.data.ACCENT_COLORS
+import com.lumio.tv.data.AppTheme
 import com.lumio.tv.data.GamesAction
 import com.lumio.tv.data.HighlightMode
 import com.lumio.tv.data.HomeLayout
@@ -118,6 +124,28 @@ private fun LazyListScope.homeSection(vm: MainViewModel) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeLayout.entries.forEach { layout ->
                 Chip(layout.label, s.layout == layout, onClick = { vm.updateSettings { it.copy(layout = layout) } })
+            }
+        }
+    }
+    item {
+        val s by vm.settings.collectAsStateWithLifecycle()
+        ToggleRow("Animação do logo ao abrir", s.showSplash, { vm.updateSettings { it.copy(showSplash = !it.showSplash) } }, modifier = Modifier.padding(top = 12.dp))
+    }
+    item { SectionTitle("Tom do fundo", Modifier.padding(top = 12.dp)) }
+    item {
+        val s by vm.settings.collectAsStateWithLifecycle()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppTheme.entries.forEach { theme ->
+                ThemeSwatch(theme, selected = s.theme == theme) { vm.updateSettings { it.copy(theme = theme) } }
+            }
+        }
+    }
+    item { SectionTitle("Cor de destaque", Modifier.padding(top = 12.dp)) }
+    item {
+        val s by vm.settings.collectAsStateWithLifecycle()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ACCENT_COLORS.forEach { (name, value) ->
+                AccentSwatch(name, Color(value), selected = s.accent == value) { vm.updateSettings { it.copy(accent = value) } }
             }
         }
     }
@@ -383,27 +411,113 @@ private fun SmallButton(text: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Caixa de texto que NÃO abre o teclado só de passar o foco por ela.
+ * Mostra um botão; o teclado só abre quando você aperta OK nele.
+ */
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    BasicTextField(
-        value = value,
-        onValueChange = onChange,
-        singleLine = true,
-        interactionSource = interaction,
-        textStyle = TextStyle(color = Palette.Text, fontSize = 18.sp),
-        cursorBrush = SolidColor(Palette.Accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        modifier = Modifier.fillMaxWidth().height(54.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Palette.Card)
-            .border(BorderStroke(2.dp, if (focused) Palette.Accent else Color(0xFF2F3846)), RoundedCornerShape(14.dp)),
-        decorationBox = { inner ->
-            Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = Palette.Muted)
-                inner()
+    var editing by remember { mutableStateOf(false) }
+    var focusedOnce by remember { mutableStateOf(false) }
+    var returnFocus by remember { mutableStateOf(false) }
+    val fieldFocus = remember { FocusRequester() }
+    val buttonFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun finish() {
+        keyboard?.hide()
+        editing = false
+        focusedOnce = false
+        returnFocus = true
+    }
+
+    if (!editing) {
+        LaunchedEffect(returnFocus) {
+            if (returnFocus) { runCatching { buttonFocus.requestFocus() }; returnFocus = false }
+        }
+        FocusCard(
+            onClick = { editing = true },
+            modifier = Modifier.fillMaxWidth().height(54.dp).focusRequester(buttonFocus),
+            shape = RoundedCornerShape(14.dp),
+            focusedScale = 1.02f,
+        ) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    value.ifEmpty { placeholder },
+                    fontSize = 17.sp,
+                    color = if (value.isEmpty()) Palette.Muted else Palette.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("OK para digitar", fontSize = 13.sp, color = Palette.Muted)
             }
-        },
-    )
+        }
+    } else {
+        LaunchedEffect(Unit) {
+            runCatching { fieldFocus.requestFocus() }
+            keyboard?.show()
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = Palette.Text, fontSize = 18.sp),
+            cursorBrush = SolidColor(Palette.Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { finish() }, onDone = { finish() }),
+            modifier = Modifier.fillMaxWidth().height(54.dp)
+                .focusRequester(fieldFocus)
+                .onFocusChanged { state ->
+                    if (state.isFocused) focusedOnce = true
+                    else if (focusedOnce) { editing = false; focusedOnce = false; keyboard?.hide() }
+                }
+                .clip(RoundedCornerShape(14.dp))
+                .background(Palette.Card)
+                .border(BorderStroke(2.dp, Palette.Accent), RoundedCornerShape(14.dp)),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = Palette.Muted)
+                    inner()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThemeSwatch(theme: AppTheme, selected: Boolean, onClick: () -> Unit) {
+    FocusCard(
+        onClick = onClick,
+        modifier = Modifier.width(150.dp).height(84.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(theme.bg),
+        focusedColor = Color(theme.cardFocused),
+        focusedScale = 1.05f,
+    ) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.width(36.dp).height(20.dp).clip(RoundedCornerShape(5.dp)).background(Color(theme.card)))
+                Box(Modifier.width(36.dp).height(20.dp).clip(RoundedCornerShape(5.dp)).background(Color(theme.cardFocused)))
+            }
+            Text(theme.label + if (selected) "  ✓" else "", fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        }
+    }
+}
+
+@Composable
+private fun AccentSwatch(name: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FocusCard(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp),
+            shape = CircleShape,
+            color = color,
+            focusedColor = color,
+            focusedScale = 1.15f,
+        ) {
+            if (selected) Text("✓", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0E1116), modifier = Modifier.align(Alignment.Center))
+        }
+        Text(name, fontSize = 12.sp, color = if (selected) Palette.Text else Palette.Muted)
+    }
 }

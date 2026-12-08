@@ -54,6 +54,7 @@ import coil.compose.AsyncImage
 import com.lumio.tv.data.BackgroundKind
 import com.lumio.tv.ui.MainViewModel
 import com.lumio.tv.ui.Screen
+import com.lumio.tv.ui.theme.AppArt
 import com.lumio.tv.ui.theme.FocusCard
 import com.lumio.tv.ui.theme.GamesArt
 import com.lumio.tv.ui.theme.Muted
@@ -64,6 +65,10 @@ import com.lumio.tv.ui.theme.SettingsButton
 import com.lumio.tv.ui.theme.clock
 import com.lumio.tv.ui.theme.longDate
 import com.lumio.tv.ui.theme.rememberNow
+
+// Cartões do dock em 16:9 (mostram o banner do app, como na tela da TV)
+private val DOCK_W = 112.dp
+private val DOCK_H = 63.dp
 
 /** Layout 4: relógio grande sobre um fundo personalizável e dock de apps embaixo. */
 @Composable
@@ -103,23 +108,19 @@ fun DockHome(vm: MainViewModel) {
                         FocusCard(
                             onClick = { vm.openGames() },
                             onFocused = { label = "Jogos" },
-                            modifier = Modifier.size(64.dp).focusRequester(first),
-                            shape = RoundedCornerShape(18.dp),
-                            focusedScale = 1.3f,
+                            modifier = Modifier.width(DOCK_W).height(DOCK_H).focusRequester(first),
+                            shape = RoundedCornerShape(12.dp),
+                            focusedScale = 1.22f,
                         ) { GamesArt(Modifier.fillMaxSize(), compact = true) }
                     }
                     items(apps, key = { it.packageName }) { app ->
                         FocusCard(
                             onClick = { vm.launch(app) },
                             onFocused = { label = app.label },
-                            modifier = Modifier.size(64.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            focusedScale = 1.3f,
-                        ) {
-                            val icon = app.icon
-                            if (icon != null) Image(icon, contentDescription = app.label, modifier = Modifier.fillMaxSize().padding(8.dp))
-                            else Text(app.label.take(1), fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-                        }
+                            modifier = Modifier.width(DOCK_W).height(DOCK_H),
+                            shape = RoundedCornerShape(12.dp),
+                            focusedScale = 1.22f,
+                        ) { AppArt(app, Modifier.fillMaxSize(), compact = true) }
                     }
                 }
             }

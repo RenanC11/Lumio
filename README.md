@@ -40,17 +40,19 @@ Os jogos vêm dos endpoints públicos da ESPN e **não precisam de chave**. Esse
   `adb shell appops set com.lumio.tv SYSTEM_ALERT_WINDOW allow`
 - O botão **Home** do controle continua levando para a tela da Amazon. O Lumio volta a aparecer na próxima vez que a TV for ligada.
 
-## 3. Gerar o APK pelo GitHub e atualizar
+## 3. APK e atualizações (automático)
 
-A chave do TMDB está direto em `app/build.gradle.kts`, então não é preciso cadastrar nada no GitHub.
+Toda vez que você envia código para o repositório, o GitHub faz o resto sozinho:
+1. Gera o APK. Dá para acompanhar na aba **Actions**, leva uns 5 minutos.
+2. Cria uma Release nova (v1.0.1, v1.0.2, ...) com o `Lumio.apk` anexado.
+3. Na TV, Configurações › Atualizações encontra a versão nova. Se a verificação automática estiver ligada, o aviso aparece ao ligar a TV.
 
-A cada versão:
-1. Envie o código novo para o repositório.
-2. Vá em **Releases › Draft a new release**. Em "Choose a tag", digite a versão (ex.: `v0.2.0`) e clique em **Publish release**.
-3. O GitHub gera o APK (aba **Actions**, uns 5 minutos) e anexa o `Lumio-v0.2.0.apk` na Release.
-4. Na TV, use Configurações › Atualizações › Verificar atualizações. Na primeira vez, instale o APK pelo Downloader ou pelo adb.
+Mudanças só em arquivos `.md`, como este README, não geram versão nova. Para gerar uma versão sem mudar nada, vá em **Actions › Gerar APK › Run workflow**.
 
-A assinatura usa a chave fixa `app/lumio.keystore`, que fica no próprio projeto. Por isso, o APK do GitHub e o do Android Studio instalam um por cima do outro. Para um app pessoal isso é suficiente. Se um dia for publicar o app, troque por uma chave privada.
+Na primeira vez, instale no Fire Stick pelo app Downloader usando o link fixo, que sempre baixa a versão mais nova:
+`https://github.com/RenanC11/Lumio/releases/latest/download/Lumio.apk` Depois disso, as atualizações chegam pelo próprio Lumio.
+
+A assinatura usa a chave fixa `app/lumio.keystore`, que fica no projeto. Por isso o APK do GitHub e o do Android Studio instalam um por cima do outro.
 
 ## 4. Onde ajustar
 

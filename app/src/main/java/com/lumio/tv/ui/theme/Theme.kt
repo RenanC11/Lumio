@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,20 +44,31 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
+import com.lumio.tv.data.AppTheme
 import com.lumio.tv.data.TvApp
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Cores do app. Fundo e destaque mudam conforme Configurações › Tela inicial › Cores. */
 object Palette {
-    val Bg = Color(0xFF0E1116)
-    val Panel = Color(0xFF12161D)
-    val Card = Color(0xFF171C24)
-    val CardFocused = Color(0xFF232B38)
+    var Bg by mutableStateOf(Color(0xFF0E1116)); private set
+    var Panel by mutableStateOf(Color(0xFF12161D)); private set
+    var Card by mutableStateOf(Color(0xFF171C24)); private set
+    var CardFocused by mutableStateOf(Color(0xFF232B38)); private set
+    var Accent by mutableStateOf(Color(0xFF6C8CFF)); private set
     val Text = Color(0xFFEEF1F6)
     val Muted = Color(0xFFA3ABB8)
-    val Accent = Color(0xFF6C8CFF)
+
+    fun apply(theme: AppTheme, accent: Long) {
+        Bg = Color(theme.bg)
+        Panel = Color(theme.panel)
+        Card = Color(theme.card)
+        CardFocused = Color(theme.cardFocused)
+        Accent = Color(accent)
+    }
+
     val Teal = Color(0xFF2EC4A6)
     val League = Color(0xFF2471A3)
     val Cup = Color(0xFF8E44AD)
@@ -189,13 +202,16 @@ fun SettingsButton(onClick: () -> Unit, size: Dp = 52.dp, translucent: Boolean =
 
 /** Ícone do app: banner da TV quando existe, senão ícone + nome. */
 @Composable
-fun AppArt(app: TvApp, modifier: Modifier = Modifier, preferBanner: Boolean = true) {
+fun AppArt(app: TvApp, modifier: Modifier = Modifier, preferBanner: Boolean = true, compact: Boolean = false) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val banner = app.banner
         val icon = app.icon
         when {
             preferBanner && banner != null ->
                 Image(banner, contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            compact && icon != null ->
+                Image(icon, contentDescription = app.label, modifier = Modifier.fillMaxSize(0.62f))
+            compact -> Text(app.label.take(1), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             icon != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(icon, contentDescription = null, modifier = Modifier.size(64.dp))
                 Text(app.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))

@@ -41,6 +41,7 @@ import com.lumio.tv.data.HighlightMode
 import com.lumio.tv.data.TvApp
 import com.lumio.tv.ui.MainViewModel
 import com.lumio.tv.ui.Screen
+import com.lumio.tv.ui.theme.AppArt
 import com.lumio.tv.ui.theme.FocusCard
 import com.lumio.tv.ui.theme.GamesArt
 import com.lumio.tv.ui.theme.Muted
@@ -50,6 +51,10 @@ import com.lumio.tv.ui.theme.SectionTitle
 import com.lumio.tv.ui.theme.SettingsButton
 import com.lumio.tv.ui.theme.clock
 import com.lumio.tv.ui.theme.rememberNow
+
+// Miniaturas da lista em 16:9
+private val THUMB_W = 80.dp
+private val THUMB_H = 45.dp
 
 /** Layout 3: lista de apps à esquerda e prévia do conteúdo do app focado à direita. */
 @Composable
@@ -66,7 +71,7 @@ fun SidebarHome(vm: MainViewModel) {
 
     Row(Modifier.fillMaxSize().background(Palette.Bg)) {
         Column(
-            Modifier.width(250.dp).fillMaxHeight().background(Palette.Panel).padding(horizontal = 14.dp, vertical = 24.dp),
+            Modifier.width(280.dp).fillMaxHeight().background(Palette.Panel).padding(horizontal = 14.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,7 +85,7 @@ fun SidebarHome(vm: MainViewModel) {
                         onClick = { vm.openGames() },
                         onFocused = { gamesFocused = true; focused = null; vm.focusApp(null) },
                         modifier = Modifier.focusRequester(first),
-                    ) { GamesArt(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)), compact = true) }
+                    ) { GamesArt(Modifier.width(THUMB_W).height(THUMB_H).clip(RoundedCornerShape(8.dp)), compact = true) }
                 }
                 items(apps, key = { it.packageName }) { app ->
                     SidebarItem(
@@ -88,8 +93,11 @@ fun SidebarHome(vm: MainViewModel) {
                         onClick = { vm.launch(app) },
                         onFocused = { gamesFocused = false; focused = app; vm.focusApp(app) },
                     ) {
-                        val icon = app.icon
-                        if (icon != null) Image(icon, contentDescription = null, modifier = Modifier.size(34.dp))
+                        AppArt(
+                            app,
+                            Modifier.width(THUMB_W).height(THUMB_H).clip(RoundedCornerShape(8.dp)).background(Palette.CardFocused),
+                            compact = true,
+                        )
                     }
                 }
             }
@@ -135,7 +143,7 @@ private fun SidebarItem(
     FocusCard(
         onClick = onClick,
         onFocused = onFocused,
-        modifier = modifier.fillMaxWidth().height(52.dp),
+        modifier = modifier.fillMaxWidth().height(62.dp),
         shape = RoundedCornerShape(12.dp),
         color = Color.Transparent,
         focusedScale = 1.03f,
