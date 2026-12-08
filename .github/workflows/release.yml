@@ -1,5 +1,5 @@
 # Automático: a cada envio de código para o repositório, o GitHub gera o APK
-# e cria uma Release nova (v1.0.1, v1.0.2, ...). O Lumio encontra a atualização por ela.
+# e cria uma Release nova (v1.0.1, v1.0.2, ...) com o APK anexado.
 name: Gerar APK
 
 on:
@@ -30,13 +30,16 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
-          mv app/build/outputs/apk/release/app-release.apk "Lumio-v${VERSION_NAME}.apk"
+          ls -la app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/*.apk "Lumio-v${VERSION_NAME}.apk"
+          ls -la Lumio-v*.apk
 
       - name: Criar Release com o APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.VERSION_NAME }}
-          name: Lumio ${{ env.VERSION_NAME }}
-          target_commitish: ${{ github.sha }}
-          body: ${{ github.event.head_commit.message }}
-          files: Lumio-v${{ env.VERSION_NAME }}.apk.github/workflows/release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          gh release create "v${VERSION_NAME}" "Lumio-v${VERSION_NAME}.apk" \
+            --title "Lumio ${VERSION_NAME}" \
+            --notes "${COMMIT_MSG:-Nova versão do Lumio}" \
+            --target "${GITHUB_SHA}"
