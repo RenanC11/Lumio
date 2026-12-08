@@ -49,8 +49,10 @@ private val SEARCH_LEAGUES = linkedMapOf(
     "usa.1" to "MLS",
 )
 
-private val UEFA = listOf("uefa.champions", "uefa.europa", "uefa.europa.conf")
-private val CONMEBOL = listOf("conmebol.libertadores", "conmebol.sudamericana")
+/** Torneios mundiais de clubes (Intercontinental, Mundial de Clubes) */
+private val FIFA_CLUBS = listOf("fifa.intercontinental_cup", "fifa.cwc")
+private val UEFA = listOf("uefa.champions", "uefa.europa", "uefa.europa.conf", "uefa.super_cup") + FIFA_CLUBS
+private val CONMEBOL = listOf("conmebol.libertadores", "conmebol.sudamericana", "conmebol.recopa") + FIFA_CLUBS
 
 /** Competições consultadas para cada time, conforme a liga onde ele foi encontrado. */
 private val COMPETITIONS_BY_HOME: Map<String, List<String>> = mapOf(
@@ -71,6 +73,15 @@ private val COMPETITIONS_BY_HOME: Map<String, List<String>> = mapOf(
 private const val CLUB_FRIENDLIES = "club.friendly"
 private const val NATIONAL_FRIENDLIES = "fifa.friendly"
 
+/**
+ * Competições também buscadas pela agenda por data (próximos 60 dias), filtrando os times seguidos.
+ * Torneios curtos às vezes não aparecem na agenda do time, então esta é uma segunda chance de achar o jogo.
+ */
+private val BY_DATE = listOf(CLUB_FRIENDLIES, NATIONAL_FRIENDLIES, "conmebol.recopa", "uefa.super_cup") + FIFA_CLUBS
+
+/** Pede os dados em português e com as transmissões do Brasil. */
+private const val BR = "lang=pt&region=br"
+
 private val COMPETITION_NAMES = mapOf(
     "bra.1" to "Brasileirão Série A", "bra.2" to "Brasileirão Série B", "bra.copa_do_brazil" to "Copa do Brasil",
     "bra.camp.paulista" to "Paulistão", "bra.camp.carioca" to "Carioca", "bra.camp.mineiro" to "Mineiro", "bra.camp.gaucho" to "Gauchão",
@@ -83,6 +94,8 @@ private val COMPETITION_NAMES = mapOf(
     "concacaf.champions" to "Concachampions", "uefa.champions" to "Champions League", "uefa.europa" to "Liga Europa",
     "uefa.europa.conf" to "Conference League", "fifa.world" to "Copa do Mundo", "fifa.worldq.conmebol" to "Eliminatórias",
     CLUB_FRIENDLIES to "Amistoso", NATIONAL_FRIENDLIES to "Amistoso internacional",
+    "fifa.intercontinental_cup" to "Copa Intercontinental", "fifa.cwc" to "Mundial de Clubes",
+    "conmebol.recopa" to "Recopa Sul-Americana", "uefa.super_cup" to "Supercopa da UEFA",
 )
 
 enum class MatchKind(val label: String) { LEAGUE("Campeonato"), CUP("Copa"), FRIENDLY("Amistoso") }
@@ -95,6 +108,8 @@ data class Match(
     val competition: String,
     val kind: MatchKind,
     val venue: String?,
+    /** Canais/serviços que transmitem, quando a ESPN informa (ex.: "ESPN", "Disney+"). */
+    val broadcasts: List<String> = emptyList(),
 )
 
 class FootballRepository(private val client: OkHttpClient, private val json: Json) {
@@ -118,7 +133,7 @@ class FootballRepository(private val client: OkHttpClient, private val json: Jso
     private suspend fun loadAllTeams(): List<Team> = coroutineScope {
         SEARCH_LEAGUES.keys.map { league ->
             async {
-                val root = getJson("$ESPN/$league/teams") ?: return@async emptyList()
+                val root = getJson("$ESPN/$league/teams?$BR") ?: return@async emptyList()
                 val teams = root.obj("sports")?.arr()?.firstOrNull()?.obj("leagues")?.arr()?.firstOrNull()?.obj("teams")?.arr().orEmpty()
                 teams.mapNotNull { entry ->
                     val t = entry.obj("team") as? JsonObject ?: return@mapNotNull null
@@ -145,20 +160,24 @@ class FootballRepository(private val client: OkHttpClient, private val json: Jso
                     comps.map { comp -> async { schedule(comp, team.id) } }.awaitAll().flatten()
                 }
             }
-            val friendlies = listOf(CLUB_FRIENDLIES, NATIONAL_FRIENDLIES).map { comp ->
+            val friendlies = BY_DATE.map { comp ->
                 async { scoreboard(comp).filter { m -> m.home.id in key || m.away.id in key } }
             }
             (perTeam + friendlies).awaitAll().flatten()
         }
         val now = OffsetDateTime.now().minusHours(3)
-        val list = result.filter { it.date.isAfter(now) }.distinctBy { it.id }.sortedBy { it.date }
+        // O mesmo jogo pode vir de duas buscas: junta e soma as transmissões encontradas
+        val list = result.filter { it.date.isAfter(now) }
+            .groupBy { it.id }
+            .map { (_, same) -> same.first().copy(broadcasts = same.flatMap { it.broadcasts }.distinct()) }
+            .sortedBy { it.date }
         cache = System.currentTimeMillis() to list
         cacheKey = key
         return list
     }
 
     private suspend fun schedule(comp: String, teamId: String): List<Match> {
-        val root = getJson("$ESPN/$comp/teams/$teamId/schedule?fixture=true") ?: return emptyList()
+        val root = getJson("$ESPN/$comp/teams/$teamId/schedule?fixture=true&$BR") ?: return emptyList()
         return root.obj("events")?.arr().orEmpty().mapNotNull { it.toMatch(comp) }
     }
 
@@ -166,7 +185,7 @@ class FootballRepository(private val client: OkHttpClient, private val json: Jso
         val fmt = DateTimeFormatter.BASIC_ISO_DATE
         val from = LocalDate.now().format(fmt)
         val to = LocalDate.now().plusDays(60).format(fmt)
-        val root = getJson("$ESPN/$comp/scoreboard?dates=$from-$to&limit=500") ?: return emptyList()
+        val root = getJson("$ESPN/$comp/scoreboard?dates=$from-$to&limit=500&$BR") ?: return emptyList()
         return root.obj("events")?.arr().orEmpty().mapNotNull { it.toMatch(comp) }
     }
 
@@ -191,13 +210,26 @@ class FootballRepository(private val client: OkHttpClient, private val json: Jso
             competition = COMPETITION_NAMES[comp] ?: comp,
             kind = classify(comp),
             venue = (competition?.obj("venue") as? JsonObject)?.str("fullName"),
+            broadcasts = competition?.let { broadcastsOf(it) }.orEmpty(),
         )
+    }
+
+    /** Lê "broadcasts" (listas de nomes) e "geoBroadcasts" (mídia por região) do jogo. */
+    private fun broadcastsOf(competition: JsonObject): List<String> {
+        val names = mutableListOf<String>()
+        competition.obj("broadcasts")?.arr().orEmpty().forEach { b ->
+            (b.obj("names") as? JsonArray)?.forEach { n -> runCatching { n.jsonPrimitive.contentOrNull }.getOrNull()?.let(names::add) }
+        }
+        competition.obj("geoBroadcasts")?.arr().orEmpty().forEach { g ->
+            ((g.obj("media") as? JsonObject)?.str("shortName"))?.let(names::add)
+        }
+        return names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     }
 
     private fun classify(comp: String): MatchKind = when {
         "friendly" in comp -> MatchKind.FRIENDLY
         listOf("copa", "cup", ".fa", "pokal", "coupe", "coppa", "taca", "libertadores", "sudamericana",
-            "champions", "europa", "america", "open", "fifa.world").any { it in comp } -> MatchKind.CUP
+            "champions", "europa", "america", "open", "fifa.world", "cwc", "recopa", "intercontinental").any { it in comp } -> MatchKind.CUP
         else -> MatchKind.LEAGUE
     }
 

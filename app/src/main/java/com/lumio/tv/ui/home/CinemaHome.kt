@@ -18,6 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -88,8 +94,16 @@ fun CinemaHome(vm: MainViewModel) {
     val tabIndex by vm.cinemaTab.collectAsStateWithLifecycle()
     val tab = CinemaTab.entries[tabIndex.coerceIn(0, 2)]
     fun select(t: CinemaTab) { vm.cinemaTab.value = t.ordinal }
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // Um "endereço de foco" para cada aba da barra lateral. Apertar ← no primeiro cartão de uma linha
+    // leva o foco de volta para a aba atual (antes ele ficava preso no conteúdo).
+    val railFocus = remember { List(3) { FocusRequester() } }
+    LaunchedEffect(Unit) { runCatching { railFocus[0].requestFocus() } }
+    val toRail = Modifier.onPreviewKeyEvent { e ->
+        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
+            runCatching { railFocus[tab.ordinal].requestFocus() }
+            true
+        } else false
+    }
     val top = settings.highlight == HighlightMode.TOP
 
     Row(Modifier.fillMaxSize().background(Palette.Bg)) {
@@ -101,9 +115,9 @@ fun CinemaHome(vm: MainViewModel) {
         ) {
             LumioMark(Modifier.size(42.dp))
             Spacer(Modifier.height(14.dp))
-            RailItem("Início", Icons.Filled.Home, tab == CinemaTab.HOME, Modifier.focusRequester(first)) { select(CinemaTab.HOME) }
-            RailItem("Filmes", Icons.Filled.PlayArrow, tab == CinemaTab.MOVIES) { select(CinemaTab.MOVIES) }
-            RailItem("Séries", Icons.Filled.List, tab == CinemaTab.SHOWS) { select(CinemaTab.SHOWS) }
+            RailItem("Início", Icons.Filled.Home, tab == CinemaTab.HOME, Modifier.focusRequester(railFocus[0])) { select(CinemaTab.HOME) }
+            RailItem("Filmes", Icons.Filled.PlayArrow, tab == CinemaTab.MOVIES, Modifier.focusRequester(railFocus[1])) { select(CinemaTab.MOVIES) }
+            RailItem("Séries", Icons.Filled.List, tab == CinemaTab.SHOWS, Modifier.focusRequester(railFocus[2])) { select(CinemaTab.SHOWS) }
             RailItem("Jogos", null, false) { vm.openGames() }
             Spacer(Modifier.weight(1f))
             RailItem("Ajustes", Icons.Filled.Settings, false) { vm.open(Screen.SettingsScreen()) }
@@ -130,7 +144,7 @@ fun CinemaHome(vm: MainViewModel) {
 
             val searching = results
             if (searching != null) {
-                item { PosterRow("Resultados para \"$query\"", searching, vm) }
+                item { PosterRow("Resultados para \"$query\"", searching, vm, toRail) }
             } else {
                 when (tab) {
                     CinemaTab.HOME -> {
@@ -139,7 +153,7 @@ fun CinemaHome(vm: MainViewModel) {
                                 SectionTitle("Seus apps")
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
                                     item(key = "jogos") {
-                                        FocusCard(onClick = { vm.openGames() }, modifier = Modifier.width(160.dp).height(90.dp), shape = RoundedCornerShape(14.dp), focusedScale = 1.08f) {
+                                        FocusCard(onClick = { vm.openGames() }, modifier = Modifier.width(160.dp).height(90.dp).then(toRail), shape = RoundedCornerShape(14.dp), focusedScale = 1.08f) {
                                             GamesArt(Modifier.fillMaxSize())
                                         }
                                     }
@@ -151,12 +165,12 @@ fun CinemaHome(vm: MainViewModel) {
                                 }
                             }
                         }
-                        item { PosterRow(if (top) "Filmes em alta" else "Filmes recentes", movies, vm) }
-                        item { PosterRow(if (top) "Séries em alta" else "Séries recentes", shows, vm) }
+                        item { PosterRow(if (top) "Filmes em alta" else "Filmes recentes", movies, vm, toRail) }
+                        item { PosterRow(if (top) "Séries em alta" else "Séries recentes", shows, vm, toRail) }
                         item { TmdbCredit(Modifier.padding(end = 40.dp)) }
                     }
-                    CinemaTab.MOVIES -> posterGrid(if (top) "Filmes em alta" else "Filmes recentes", movies, vm)
-                    CinemaTab.SHOWS -> posterGrid(if (top) "Séries em alta" else "Séries recentes", shows, vm)
+                    CinemaTab.MOVIES -> posterGrid(if (top) "Filmes em alta" else "Filmes recentes", movies, vm, toRail)
+                    CinemaTab.SHOWS -> posterGrid(if (top) "Séries em alta" else "Séries recentes", shows, vm, toRail)
                 }
             }
         }
@@ -183,7 +197,7 @@ private fun RailItem(label: String, icon: ImageVector?, selected: Boolean, modif
 }
 
 @Composable
-private fun PosterRow(title: String, state: Load<List<Title>>, vm: MainViewModel) {
+private fun PosterRow(title: String, state: Load<List<Title>>, vm: MainViewModel, toRail: Modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(title)
         when (state) {
@@ -193,14 +207,16 @@ private fun PosterRow(title: String, state: Load<List<Title>>, vm: MainViewModel
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
             ) {
-                items(state.data, key = { it.key }) { t -> Poster(t) { vm.showWhereToWatch(t) } }
+                itemsIndexed(state.data, key = { _, t -> t.key }) { i, t ->
+                    Poster(t, if (i == 0) toRail else Modifier) { vm.showWhereToWatch(t) }
+                }
             }
         }
     }
 }
 
 /** Grade de pôsteres (abas Filmes e Séries), em linhas de 7. */
-private fun androidx.compose.foundation.lazy.LazyListScope.posterGrid(title: String, state: Load<List<Title>>, vm: MainViewModel) {
+private fun androidx.compose.foundation.lazy.LazyListScope.posterGrid(title: String, state: Load<List<Title>>, vm: MainViewModel, toRail: Modifier) {
     item { SectionTitle(title) }
     when (state) {
         is Load.Loading -> item { Muted("Carregando…") }
@@ -208,7 +224,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.posterGrid(title: Str
         is Load.Ok -> state.data.chunked(7).forEach { line ->
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-                    line.forEach { t -> Poster(t) { vm.showWhereToWatch(t) } }
+                    line.forEachIndexed { i, t -> Poster(t, if (i == 0) toRail else Modifier) { vm.showWhereToWatch(t) } }
                 }
             }
         }
@@ -216,10 +232,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.posterGrid(title: Str
 }
 
 @Composable
-private fun Poster(title: Title, onClick: () -> Unit) {
+private fun Poster(title: Title, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusCard(
         onClick = onClick,
-        modifier = Modifier.width(POSTER_W).height(POSTER_H),
+        modifier = modifier.width(POSTER_W).height(POSTER_H),
         shape = RoundedCornerShape(12.dp),
         focusedScale = 1.08f,
     ) {

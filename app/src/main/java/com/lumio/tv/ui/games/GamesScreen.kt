@@ -36,6 +36,16 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.lumio.tv.data.Match
 import com.lumio.tv.data.MatchKind
+import com.lumio.tv.data.TvApp
+import com.lumio.tv.ui.theme.AppArt
+import com.lumio.tv.ui.theme.SectionTitle
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.lumio.tv.ui.Load
 import com.lumio.tv.ui.MainViewModel
 import com.lumio.tv.ui.Screen
@@ -94,12 +104,96 @@ fun GamesScreen(vm: MainViewModel) {
                     Muted("Nenhum jogo marcado para estes filtros.", size = 16)
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
-                        items(list, key = { it.id }) { MatchRow(it) }
+                        items(list, key = { it.id }) { m -> MatchRow(m, onClick = { vm.openMatch(m) }) }
                     }
                 }
             }
         }
-        Muted("Dados de jogos: ESPN", size = 12)
+        Muted("Dados de jogos: ESPN · Aperte OK num jogo para ver onde passa", size = 12)
+    }
+
+    val opened by vm.matchDetail.collectAsStateWithLifecycle()
+    opened?.let { MatchDialog(vm, it) }
+}
+
+/** Palavras que indicam apps de esporte/TV, usadas para sugerir onde assistir primeiro. */
+private val SPORTS_HINTS = listOf(
+    "globo", "sportv", "premiere", "caz", "youtube", "prime", "disney", "espn", "max", "tnt",
+    "paramount", "star", "dazn", "fifa", "onefootball", "band", "record", "sbt", "nsports", "fanatiz",
+)
+
+/** Janela do jogo: informações, onde será transmitido e escolha do app para assistir. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MatchDialog(vm: MainViewModel, match: Match) {
+    val installed by vm.installed.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val firstFocus = remember { FocusRequester() }
+
+    // Ordem sugerida: app escolhido para Jogos > apps com o nome da transmissão > apps de esporte/TV > o resto
+    val broadcastWords = match.broadcasts.map { it.lowercase() }
+    fun score(app: TvApp): Int {
+        val label = app.label.lowercase()
+        return when {
+            app.packageName == settings.gamesAppPackage -> 0
+            broadcastWords.any { b -> b.contains(label) || label.contains(b) || b.split(" ").any { w -> w.length > 2 && label.contains(w) } } -> 1
+            SPORTS_HINTS.any { label.contains(it) } -> 2
+            else -> 3
+        }
+    }
+    val apps = installed.sortedWith(compareBy<TvApp> { score(it) }.thenBy { it.label.lowercase() })
+    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+
+    Dialog(onDismissRequest = { vm.closeMatch() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.width(860.dp).heightIn(max = 500.dp).clip(RoundedCornerShape(22.dp)).background(Palette.Panel).padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Muted(
+                listOfNotNull(
+                    match.competition,
+                    match.date.atZoneSameInstant(ZoneId.systemDefault()).format(dayFmt).replaceFirstChar { it.titlecase(PtBr) },
+                    match.venue,
+                ).joinToString(" · "),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                AsyncImage(model = match.home.logo, contentDescription = null, modifier = Modifier.size(40.dp))
+                Text("${match.home.name}  x  ${match.away.name}", fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                AsyncImage(model = match.away.logo, contentDescription = null, modifier = Modifier.size(40.dp))
+            }
+
+            SectionTitle("Onde passa")
+            if (match.broadcasts.isEmpty()) {
+                Muted("A ESPN ainda não informou a transmissão deste jogo. Escolha abaixo o app em que quer assistir.")
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    match.broadcasts.forEach { name ->
+                        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.CardFocused).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            SectionTitle("Assistir em")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp)) {
+                itemsIndexed(apps, key = { _, a -> a.packageName }) { i, app ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FocusCard(
+                            onClick = { vm.watchMatchIn(app) },
+                            modifier = Modifier.width(160.dp).height(90.dp).let { if (i == 0) it.focusRequester(firstFocus) else it },
+                            shape = RoundedCornerShape(14.dp),
+                            focusedScale = 1.08f,
+                        ) { AppArt(app, Modifier.fillMaxSize()) }
+                        Text(
+                            app.label + if (score(app) <= 1) "  ★" else "",
+                            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(160.dp),
+                        )
+                    }
+                }
+            }
+            Muted("★ = sugestão (app escolhido em Configurações › Jogos ou com o nome da transmissão)", size = 12)
+        }
     }
 }
 
@@ -112,8 +206,8 @@ private fun MatchKind.plural() = when (this) {
 private val dayFmt = DateTimeFormatter.ofPattern("EEE dd/MM · HH:mm", PtBr)
 
 @Composable
-private fun MatchRow(match: Match) {
-    FocusCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(14.dp), focusedScale = 1.02f) {
+private fun MatchRow(match: Match, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(14.dp), focusedScale = 1.02f) {
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
                 match.date.atZoneSameInstant(ZoneId.systemDefault()).format(dayFmt).replaceFirstChar { it.titlecase(PtBr) },

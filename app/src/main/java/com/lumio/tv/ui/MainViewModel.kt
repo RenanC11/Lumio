@@ -88,6 +88,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _detail = MutableStateFlow<WhereToWatch?>(null)
     val detail: StateFlow<WhereToWatch?> = _detail
 
+    /** Jogo aberto na aba Jogos (janela com transmissão e escolha do app). */
+    private val _matchDetail = MutableStateFlow<Match?>(null)
+    val matchDetail: StateFlow<Match?> = _matchDetail
+
     private val _matches = MutableStateFlow<Load<List<Match>>>(Load.Loading)
     val matches: StateFlow<Load<List<Match>>> = _matches
 
@@ -156,6 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun open(screen: Screen) { this.screen.value = screen }
     fun back(): Boolean {
         if (_detail.value != null) { _detail.value = null; return true }
+        if (_matchDetail.value != null) { _matchDetail.value = null; return true }
         if (screen.value != Screen.Home) { screen.value = Screen.Home; return true }
         return false
     }
@@ -283,6 +288,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _matches.value = Load.Loading
         _matches.value = runCatching { c.football.matchesFor(teams) }
             .fold({ Load.Ok(it) }, { Load.Error("Não foi possível carregar os jogos. Verifique a internet.") })
+    }
+
+    fun openMatch(match: Match) { _matchDetail.value = match }
+    fun closeMatch() { _matchDetail.value = null }
+
+    /** Abre o app escolhido para assistir ao jogo. */
+    fun watchMatchIn(app: TvApp) {
+        _matchDetail.value = null
+        launch(app)
     }
 
     fun visibleKinds(s: Settings): Set<MatchKind> = buildSet {
