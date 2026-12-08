@@ -40,17 +40,17 @@ Os jogos vêm dos endpoints públicos da ESPN e **não precisam de chave**. Esse
   `adb shell appops set com.lumio.tv SYSTEM_ALERT_WINDOW allow`
 - O botão **Home** do controle continua levando para a tela da Amazon. O Lumio volta a aparecer na próxima vez que a TV for ligada.
 
-## 3. Atualizar o app (uso pessoal)
+## 3. Gerar o APK pelo GitHub e atualizar
 
-**Pelo Android Studio (mais simples):** com o Fire Stick conectado pelo adb, clique em **Run**. A versão nova é instalada por cima e as configurações continuam.
+A chave do TMDB está direto em `app/build.gradle.kts`, então não é preciso cadastrar nada no GitHub.
 
-**Pela opção dentro do app (Configurações › Atualizações):**
-1. Em `app/build.gradle.kts`, aumente `versionCode` (ex.: 2) e `versionName` (ex.: "0.2.0").
-2. No Android Studio, clique em **Build › Build App Bundle(s) / APK(s) › Build APK(s)**. O arquivo sai em `app/build/outputs/apk/debug/app-debug.apk`.
-3. No GitHub, vá em **Releases › Draft a new release**, crie a tag `v0.2.0`, anexe o APK e publique.
-4. Na TV, abra Configurações › Atualizações › Verificar atualizações.
+A cada versão:
+1. Envie o código novo para o repositório.
+2. Vá em **Releases › Draft a new release**. Em "Choose a tag", digite a versão (ex.: `v0.2.0`) e clique em **Publish release**.
+3. O GitHub gera o APK (aba **Actions**, uns 5 minutos) e anexa o `Lumio-v0.2.0.apk` na Release.
+4. Na TV, use Configurações › Atualizações › Verificar atualizações. Na primeira vez, instale o APK pelo Downloader ou pelo adb.
 
-O APK é assinado com a chave de depuração do seu computador. Gere as versões sempre **no mesmo computador**. Se gerar em outro, a TV recusa a atualização, e aí é preciso desinstalar e instalar de novo.
+A assinatura usa a chave fixa `app/lumio.keystore`, que fica no próprio projeto. Por isso, o APK do GitHub e o do Android Studio instalam um por cima do outro. Para um app pessoal isso é suficiente. Se um dia for publicar o app, troque por uma chave privada.
 
 ## 4. Onde ajustar
 

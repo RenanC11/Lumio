@@ -22,19 +22,33 @@ android {
         applicationId = "com.lumio.tv"
         minSdk = 26
         targetSdk = 34
-        // A cada versão nova: aumente os DOIS números (ex.: 2 e "0.2.0")
-        versionCode = 1
-        versionName = "0.1.0"
+        // No GitHub, a versão vem da Release (tag v0.2.0). No Android Studio, usa estes valores.
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("VERSION_NAME")?.removePrefix("v") ?: "0.1.0"
 
-        buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
+        // Chave do TMDB direto no código (repositório público: qualquer um pode vê-la; se for bloqueada, gere outra e troque aqui)
+        buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY").ifBlank { "94bde63fac45954dfd0df46987e7a981" }}\"")
         buildConfigField("String", "GITHUB_REPO", "\"${secret("GITHUB_REPO").ifBlank { "RenanC11/Lumio" }}\"")
     }
 
+    // Uso pessoal: uma chave fixa guardada no próprio projeto. Assim o APK do GitHub e o do
+    // Android Studio têm a mesma assinatura, e as atualizações instalam por cima.
+    signingConfigs {
+        create("lumio") {
+            storeFile = file("lumio.keystore")
+            storePassword = "lumio123"
+            keyAlias = "lumio"
+            keyPassword = "lumio123"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("lumio")
+        }
         release {
             isMinifyEnabled = false
-            // Uso pessoal: assina com a chave de depuração deste computador
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("lumio")
         }
     }
 
